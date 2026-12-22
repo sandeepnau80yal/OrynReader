@@ -1,36 +1,31 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { getProgress, saveProgress } from "../api/progress";
-import { useAuth } from "../context/AuthContext";
+import { useEffect, useState } from "react";
+import { saveProgress } from "../api/progress";
+import { createProgressWriter } from "../reader/progress";
 
-export function useReadingProgress(bookId) {
-  const { token } = useAuth();
-  // undefined = still fetching, null = fetched but nothing saved yet
-  const [initialLocation, setInitialLocation] = useState(undefined);
-  const saveTimeout = useRef(null);
+export function useReadingProgress(token, bookId, saved, pending) {
+  const [failed, setFailed] = useState(false);
+  const [writer] = useState(() => createProgressWriter(
+    bookId, saved,
+    ({ location, percentage }) => saveProgress(token, bookId, location, percentage),
+    setFailed,
+  ));
 
   useEffect(() => {
-    let cancelled = false;
-    setInitialLocation(undefined);
-    getProgress(token, bookId).then((data) => {
-      if (!cancelled) setInitialLocation(data?.location ?? null);
-    });
+    if (pending) writer.update(pending.location, pending.percentage);
+
+    function onVisibilityChange() {
+      if (document.hidden) writer.flush();
+    }
+    window.addEventListener("pagehide", writer.flush);
+    window.addEventListener("online", writer.flush);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      cancelled = true;
+      window.removeEventListener("pagehide", writer.flush);
+      window.removeEventListener("online", writer.flush);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      writer.flush();
     };
-  }, [token, bookId]);
+  }, [writer, pending]);
 
-  // Debounced so a fast page-turner doesn't fire a request per page.
-  const onRelocated = useCallback(
-    (location, percentage) => {
-      clearTimeout(saveTimeout.current);
-      saveTimeout.current = setTimeout(() => {
-        saveProgress(token, bookId, location, percentage).catch((err) =>
-          console.error("Failed to save reading progress:", err)
-        );
-      }, 1000);
-    },
-    [token, bookId]
-  );
-
-  return { initialLocation, onRelocated };
+  return { onRelocated: writer.update, failed, retry: writer.flush };
 }

@@ -1,0 +1,63 @@
+.dictionary-popup {
+  --width: min(320px, 100vw - 2rem);
+  position: fixed;
+  width: var(--width);
+  left: clamp(1rem, var(--anchor) - var(--width) / 2, 100vw - var(--width) - 1rem);
+  max-height: calc(50dvh - 2rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lift);
+  padding: 1rem 1.25rem;
+  z-index: 30;
+}
+
+.dictionary-popup strong {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  text-transform: capitalize;
+}
+
+.dictionary-popup__pos {
+  color: var(--accent);
+  font-size: 0.8rem;
+  margin-left: 0.35rem;
+}
+
+.dictionary-popup p { margin: 0.5rem 0 0; font-size: 0.88rem; color: var(--text-muted); }
+.pronunciation { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.65rem; }
+.pronunciation button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.7rem;
+  color: var(--accent);
+  font-size: 0.82rem;
+}
+.pronunciation [role="status"] { font-size: 0.8rem; color: var(--text-muted); }
+.dictionary-popup__meaning { margin-top: 0.65rem; }
+.dictionary-popup__meaning .dictionary-popup__pos { margin-left: 0; }
+.dictionary-popup__meaning ol { margin: 0.35rem 0 0; padding-left: 1.25rem; }
+.dictionary-popup__meaning li { margin-top: 0.35rem; font-size: 0.88rem; color: var(--text-muted); }
+.dictionary-popup__examples { margin-top: 0.8rem; padding-top: 0.65rem; border-top: 1px solid var(--border); }
+.dictionary-popup__examples > strong { font-family: var(--font-body); font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); }
+.dictionary-popup__examples p { margin-top: 0.35rem; }
+
+.dictionary-popup__close {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+.dictionary-popup__close:hover { color: var(--text); box-shadow: none; transform: none; }

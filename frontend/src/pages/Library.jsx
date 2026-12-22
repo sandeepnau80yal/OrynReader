@@ -2,47 +2,33 @@ import Header from "../components/layout/Header";
 import BookCard from "../components/library/BookCard";
 import UploadButton from "../components/library/UploadButton";
 import { useBooks } from "../hooks/useBooks";
-import { useState } from "react";
+import { usePreference } from "../hooks/usePreference";
+import "../styles/library.css";
 
 export default function Library() {
-  const { books, loading, uploading, error, uploadBook, removeBook } = useBooks();
-  const [viewMode, setViewMode] = useState(() => localStorage.getItem("oryn-library-view") || "grid");
-
-  function toggleView() {
-    setViewMode((current) => {
-      const next = current === "grid" ? "list" : "grid";
-      localStorage.setItem("oryn-library-view", next);
-      return next;
-    });
-  }
+  const { books, loading, uploading, error, uploadBook, removeBook, refresh } = useBooks();
+  const [view, setView] = usePreference("oryn-library-view", "grid", value => value === "list" ? "list" : "grid");
+  const nextView = view === "grid" ? "list" : "grid";
 
   return (
     <>
       <Header showLogout />
-      <main>
-        <div className="hero center-text">
-          <h2>Welcome to your library</h2>
-          <p>Here are your uploaded books</p>
+      <main className="library">
+        <div className="library-toolbar">
+          <h1>Your library</h1>
+          <button className="view-toggle" onClick={() => setView(nextView)} aria-label={`Switch to ${nextView} view`}>
+            <span aria-hidden="true">{nextView === "list" ? "☷" : "▦"}</span>
+            {nextView === "list" ? " List view" : " Grid view"}
+          </button>
+          <UploadButton onUpload={uploadBook} uploading={uploading} disabled={loading || Boolean(error)} />
         </div>
-
-        <section className={`book-list book-list--${viewMode}`}>
-          <div className="library-toolbar">
-            <UploadButton onUpload={uploadBook} uploading={uploading} />
-            <div className="library-toolbar__actions">
-              <h2>Your library</h2>
-              <button className="view-toggle" onClick={toggleView} aria-label={`Switch to ${viewMode === "grid" ? "list" : "grid"} view`}>
-                <span aria-hidden="true">{viewMode === "grid" ? "☷" : "▦"}</span>
-                {viewMode === "grid" ? " List view" : " Grid view"}
-              </button>
-            </div>
-          </div>
-
-          {loading && <p className="library-loading">Loading your library...</p>}
-          {error && <p className="library-error">{error}</p>}
-
-          {books.map((book) => (
-            <BookCard key={book.id} book={book} onDelete={removeBook} />
-          ))}
+        {loading && <p className="library-loading" role="status">Loading your library…</p>}
+        {error && <p className="library-error" role="alert">{error} <button onClick={refresh}>Retry</button></p>}
+        {!loading && !error && !books.length && (
+          <p className="library-empty">Your library is empty. Add a book to start reading.</p>
+        )}
+        <section aria-label="Books" className={`book-list book-list--${view}`}>
+          {books.map(book => <BookCard key={book.id} book={book} onDelete={removeBook} />)}
         </section>
       </main>
     </>

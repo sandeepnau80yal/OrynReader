@@ -1,79 +1,93 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 
-export default function BookCard({ book, onDelete }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const navigate = useNavigate();
+function BookCover({ book }) {
+  const [failed, setFailed] = useState(false);
+  const image = useRef(null);
+  useEffect(() => {
+    if (!book.cover || failed) return;
+    const url = URL.createObjectURL(book.cover);
+    image.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [book.cover, failed]);
 
-  function openBook() {
-    navigate(`/reader/${book.id}`);
-  }
+  return (
+    <div className="book-cover" aria-hidden="true">
+      {!failed && (book.coverUrl || book.cover) ? (
+        <img ref={image} src={book.coverUrl || undefined} alt="" loading="lazy" onError={() => setFailed(true)} />
+      ) : (
+        <div className="book-cover__placeholder">{book.title?.[0]?.toUpperCase() || "?"}</div>
+      )}
+    </div>
+  );
+}
 
-  function handleCardKeyDown(event) {
-    if (event.target.closest("a, button")) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      openBook();
+function BookActions({ book, onDelete }) {
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const trigger = useRef(null);
+  const actions = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event) {
+      if (!actions.current.contains(event.target)) setOpen(false);
     }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
+
+  async function remove() {
+    setOpen(false);
+    if (!window.confirm(`Delete "${book.title}" from your library?`)) return;
+    setDeleting(true);
+    await onDelete(book.id);
+    setDeleting(false);
   }
 
   return (
     <div
-      className="book-card"
-      onClick={(event) => {
-        if (!event.target.closest("a, button")) openBook();
+      className="book-actions" ref={actions}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
-      onKeyDown={handleCardKeyDown}
-      role="link"
-      tabIndex={0}
+      onKeyDown={event => {
+        if (event.key === "Escape") {
+          setOpen(false);
+          trigger.current.focus();
+        }
+      }}
     >
-      <div className="book-cover">
-        <Link to={`/reader/${book.id}`}>
-          {book.coverUrl ? (
-            <img src={book.coverUrl} alt={`${book.title} cover`} />
-          ) : (
-            <div className="book-cover__placeholder" aria-hidden="true">
-              {book.title?.[0]?.toUpperCase() || "?"}
-            </div>
-          )}
-        </Link>
-        <div
-          className="three-dots"
-          onClick={(event) => {
-            event.stopPropagation();
-            setMenuOpen((v) => !v);
-          }}
-        >⋮</div>
-        {menuOpen && (
-          <div className="book-menu">
-            <button
-              onClick={async (event) => {
-                event.stopPropagation();
-                if (!window.confirm(`Delete "${book.title}" from your library?`)) return;
-                setMenuOpen(false);
-                await onDelete(book.id);
-              }}
-              type="button"
-            >
-              Delete {book.format?.toUpperCase()}
-            </button>
-          </div>
-        )}
-      </div>
+      <button
+        className="three-dots" ref={trigger} disabled={deleting}
+        aria-label={`Actions for ${book.title}`} aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+      >⋮</button>
+      {open && (
+        <div className="book-menu">
+          <button onClick={remove}>Delete {book.format.toUpperCase()}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function BookCard({ book, onDelete }) {
+  const percentage = Math.min(100, Math.max(0, book.progressPercentage || 0));
+  return (
+    <article className="book-card">
+      <BookCover book={book} />
       <div className="book-meta">
-        <h3>
-          <Link className="book-title-link" to={`/reader/${book.id}`}>
-            {book.title}
-          </Link>
-        </h3>
-        <p>{book.author}</p>
-        <div className="book-progress" aria-label={`${book.progressPercentage || 0}% read`}>
-          <div className="book-progress__track">
-            <span style={{ width: `${book.progressPercentage || 0}%` }} />
+        <h2><Link className="book-title-link" to={`/reader/${book.id}`}>{book.title}</Link></h2>
+        <p>{book.author} · {book.format.toUpperCase()}</p>
+        <div className="book-progress">
+          <div className="book-progress__track" aria-hidden="true">
+            <span style={{ width: `${percentage}%` }} />
           </div>
-          <span className="book-progress__value">{book.progressPercentage || 0}% read</span>
+          <span className="book-progress__value">{percentage}% read{book.pending && " · Not synced"}</span>
         </div>
       </div>
-    </div>
+      <BookActions book={book} onDelete={onDelete} />
+    </article>
   );
 }

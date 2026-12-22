@@ -1,34 +1,23 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { useLayoutEffect } from "react";
+import { usePreference } from "../hooks/usePreference";
+import { ThemeContext, themes } from "./theme";
 
-const ThemeContext = createContext(null);
-const STORAGE_KEY = "oryn-theme";
-const THEME_CYCLE = ["dark", "light", "sepia"];
-
-// theme: "dark" | "light" | "sepia" (drives epub.js rendition themes + body class)
-// pdfInverted: separate flag for the PDF invert-colour toggle you described
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(() => localStorage.getItem(STORAGE_KEY) || "dark");
-  const [pdfInverted, setPdfInverted] = useState(false);
+  const [theme, setTheme] = usePreference("oryn-theme", "dark", value => themes.find(t => t === value));
+  const [pdfInverted, setPdfInverted] = usePreference("oryn-pdf-inverted", false, value => value === "true");
 
-  useEffect(() => {
-    document.body.classList.remove(...THEME_CYCLE);
+  useLayoutEffect(() => {
     document.body.classList.add(theme);
-    localStorage.setItem(STORAGE_KEY, theme);
+    return () => document.body.classList.remove(theme);
   }, [theme]);
 
-  const cycleTheme = () => {
-    setTheme((t) => THEME_CYCLE[(THEME_CYCLE.indexOf(t) + 1) % THEME_CYCLE.length]);
-  };
+  function cycleTheme() {
+    setTheme(current => themes[(themes.indexOf(current) + 1) % themes.length]);
+  }
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, cycleTheme, pdfInverted, setPdfInverted }}>
+    <ThemeContext.Provider value={{ theme, cycleTheme, pdfInverted, setPdfInverted }}>
       {children}
     </ThemeContext.Provider>
   );
-}
-
-export function useTheme() {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error("useTheme must be used within ThemeProvider");
-  return ctx;
 }

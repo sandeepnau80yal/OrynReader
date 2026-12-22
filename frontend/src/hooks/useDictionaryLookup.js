@@ -1,67 +1,33 @@
 import { useState, useEffect } from "react";
+import { recordingUrls } from "../reader/pronunciation";
 
-// Official Free Dictionary API documented at https://dictionaryapi.dev/
 const DICTIONARY_API = "https://api.dictionaryapi.dev/api/v2/entries/en";
 
-function extractWord(text) {
-  return text
-    .normalize("NFKC")
-    .trim()
-    .split(/\s+/)[0]
-    .replace(/^[^\p{L}']+|[^\p{L}'-]+$/gu, "")
-    .replace(/[’]/g, "'");
-}
-
-export function useDictionaryLookup(selection) {
-  const [entry, setEntry] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+export function useDictionaryLookup(text) {
+  const word = text.normalize("NFKC").trim().split(/\s+/)[0]
+    .replace(/[’]/g, "'").replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+  const [result, setResult] = useState(null);
 
   useEffect(() => {
-    if (!selection?.text) {
-      setEntry(null);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-
-    const word = extractWord(selection.text);
-    if (!word) {
-      setEntry(null);
-      setError("Select a word to look it up.");
-      return;
-    }
-
-    let cancelled = false;
+    if (!word) return;
     const controller = new AbortController();
-    setEntry(null);
-    setLoading(true);
-    setError(null);
-
+    const missing = `No definition found for “${word}”`;
     fetch(`${DICTIONARY_API}/${encodeURIComponent(word)}`, { signal: controller.signal })
-      .then((res) => {
-        if (res.status === 404) throw new Error(`No definition found for “${word}”`);
-        if (!res.ok) throw new Error("Dictionary service is unavailable");
-        return res.json();
+      .then(response => {
+        if (!response.ok) throw new Error(response.status === 404 ? missing : "Dictionary service is unavailable");
+        return response.json();
       })
-      .then((data) => {
-        if (!Array.isArray(data) || !data[0]?.meanings?.length) {
-          throw new Error(`No definition found for “${word}”`);
-        }
-        if (!cancelled) setEntry(data[0]);
+      .then(data => {
+        const entry = Array.isArray(data) && data.find(item => item.meanings?.length);
+        if (!entry) throw new Error(missing);
+        if (!controller.signal.aborted) setResult({ word, entry, recordings: recordingUrls(data) });
       })
-      .catch((err) => {
-        if (!cancelled && err.name !== "AbortError") setError(err.message);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+      .catch(error => {
+        if (!controller.signal.aborted) setResult({ word, error: error.message });
       });
+    return () => controller.abort();
+  }, [word]);
 
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [selection]);
-
-  return { entry, loading, error };
+  if (!word) return { error: "Select a word to look it up." };
+  return result?.word === word ? result : { loading: true, word };
 }
