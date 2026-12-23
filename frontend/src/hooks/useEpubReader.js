@@ -2,7 +2,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { openEpub } from "../reader/epub";
 import { createEpubSession } from "../reader/epubSession";
 
-export function useEpubReader(fileUrl, initialProgress, onRelocated, theme, fontSize, double) {
+export function useEpubReader(fileUrl, initialProgress, onRelocated, theme, fontSize) {
   const container = useRef(null);
   const [session, setSession] = useState(null);
   const [metadata, setMetadata] = useState({});
@@ -10,7 +10,7 @@ export function useEpubReader(fileUrl, initialProgress, onRelocated, theme, font
   const [position, setPosition] = useState({});
   const [selection, setSelection] = useState(null);
   const [error, setError] = useState(null);
-  const getAppearance = useEffectEvent(() => ({ theme, fontSize, double }));
+  const getAppearance = useEffectEvent(() => ({ theme, fontSize }));
 
   // Disconnect both the viewer and iframe observers before React removes the DOM.
   useLayoutEffect(() => {
@@ -63,8 +63,8 @@ export function useEpubReader(fileUrl, initialProgress, onRelocated, theme, font
   }, [fileUrl, initialProgress, onRelocated]);
 
   useLayoutEffect(() => {
-    if (!error) session?.updateAppearance({ theme, fontSize, double });
-  }, [fontSize, theme, double, session, error]);
+    if (!error) session?.updateAppearance({ theme, fontSize });
+  }, [fontSize, theme, session, error]);
 
   return {
     container, session, metadata, chapters, ...position, error, selection,

@@ -1,10 +1,22 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { useAuth } from "./context/auth";
 import { ThemeProvider } from "./context/ThemeContext";
-import Landing from "./pages/Landing";
 import Library from "./pages/Library";
 import Reader from "./pages/Reader";
+
+const Landing = lazy(() => import("./pages/Landing"));
+
+function Home() {
+  const { token } = useAuth();
+  if (token) return <Navigate to="/library" replace />;
+  return (
+    <Suspense fallback={<p className="reader-loading" role="status">Loading Oryn Reader…</p>}>
+      <Landing />
+    </Suspense>
+  );
+}
 
 function ProtectedRoute({ children }) {
   const { token } = useAuth();
@@ -17,7 +29,8 @@ export default function App() {
       <ThemeProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<Landing />} />
+            <Route path="/" element={<Home />} />
+            <Route path="/landing" element={<Navigate to="/" replace />} />
             <Route
               path="/library"
               element={

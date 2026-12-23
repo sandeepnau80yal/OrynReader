@@ -63,7 +63,13 @@ export function usePdfReader(fileUrl, initialLocation, onRelocated, double) {
       sheet.dataset.pages = numbers.join("-");
       paints.forEach(({ canvas }, index) => {
         canvas.setAttribute("aria-label", `Page ${numbers[index]} of ${pdf.numPages}`);
-        sheet.appendChild(canvas);
+        const paper = document.createElement("div");
+        const folio = document.createElement("span");
+        folio.className = "page-number";
+        folio.setAttribute("aria-hidden", "true");
+        folio.textContent = String(numbers[index]);
+        paper.append(canvas, folio);
+        sheet.appendChild(paper);
       });
       const changed = wrap.firstChild?.dataset.pages !== sheet.dataset.pages;
       wrap.replaceChildren(sheet);

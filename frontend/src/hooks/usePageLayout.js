@@ -5,7 +5,7 @@ import { usePreference } from "./usePreference";
 // iPadOS in desktop mode identifies itself as a touch-capable Mac.
 const desktop = window.matchMedia("(min-width: 960px) and (hover: hover) and (pointer: fine)");
 
-function supportsSpreads() {
+function supportsFullPage() {
   const { userAgent, userAgentData, maxTouchPoints } = navigator;
   const mobile = userAgentData?.mobile || /Android|iPad|iPhone|iPod|Mobile|Tablet|Silk\/|Kindle/i.test(userAgent);
   const touchMac = /Macintosh/i.test(userAgent) && maxTouchPoints > 1;
@@ -18,13 +18,14 @@ function subscribe(listener) {
 }
 
 export function usePageLayout() {
-  const available = useSyncExternalStore(subscribe, supportsSpreads);
+  const available = useSyncExternalStore(subscribe, supportsFullPage);
+  // Migrate the previous desktop preference on the first read.
   const [preferred, setPreferred] = usePreference("oryn-page-layout", "single",
-    value => value === "double" ? "double" : "single");
+    value => value === "full" || value === "double" ? "full" : "single");
 
   return {
     available,
-    double: available && preferred === "double",
-    toggle: () => setPreferred(value => value === "double" ? "single" : "double"),
+    full: available && preferred === "full",
+    toggle: () => setPreferred(value => value === "full" ? "single" : "full"),
   };
 }

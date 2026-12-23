@@ -19,20 +19,33 @@ export function turnPdf(target, total, double, direction) {
   return next < 1 || next > total ? target : next;
 }
 
-// epub.js counts reflowable pages within a spine item, never across the book.
-export function epubPosition(location, sections, generated, { fixed, columns, anchor } = {}) {
+export function sectionPageCount(start) {
+  return Math.max(1, start.displayed.total || 1);
+}
+
+// Keep unknown offsets blank on a direct jump until the preceding chapters
+// have been measured. Never present the chapter's first page as book page 1.
+export function epubPosition(location, sections, generated, { fixed, anchor, counts } = {}) {
   const { start, atStart = false, atEnd = false } = location;
   const index = sections.filter(section => section.index < start.index).length;
-  const padded = Math.max(1, start.displayed.total || 1);
-  const sectionPages = columns > 0 && columns === padded - 1 ? columns : padded;
-  const total = fixed ? sections.length : sectionPages;
-  const current = fixed ? index + 1 : Math.min(total, Math.max(1, start.displayed.page || 1));
-  const last = fixed
-    ? sections.findIndex(section => section.index === location.end?.index) + 1
-    : Math.min(total, location.end?.displayed?.page || current);
-  const estimate = (index + (fixed ? 0 : (current - 1) / total)) / Math.max(1, sections.length);
+  const length = fixed ? 1 : sectionPageCount(start);
+  const local = Math.min(length, Math.max(1, start.displayed.page || 1));
+  let offset = 0;
+  let total = 0;
+  for (const section of sections) {
+    const count = fixed ? 1 : section.index === start.index ? length : counts?.get(section.index);
+    if (count == null) {
+      total = null;
+      if (section.index < start.index) offset = null;
+      break;
+    }
+    if (section.index < start.index) offset += count;
+    total += count;
+  }
+  const current = offset == null ? null : offset + local;
+  const estimate = (index + (local - 1) / length) / Math.max(1, sections.length);
   const fraction = Number.isFinite(generated) && generated > 0 ? generated : estimate;
   const firstPosition = atStart && (!anchor || anchor === start.cfi);
   const percentage = atEnd ? 1 : firstPosition ? 0 : Math.min(0.99, fraction);
-  return { section: !fixed, current, total, ...(last > current && { end: last }), atStart, atEnd, percentage };
+  return { current, total, atStart, atEnd, percentage };
 }

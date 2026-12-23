@@ -16,7 +16,7 @@ export function ThemeProvider({ children }) {
   }
 
   return (
-    <ThemeContext.Provider value={{ theme, cycleTheme, pdfInverted, setPdfInverted }}>
+    <ThemeContext.Provider value={{ theme, setTheme, cycleTheme, pdfInverted, setPdfInverted }}>
       {children}
     </ThemeContext.Provider>
   );

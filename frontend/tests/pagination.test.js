@@ -25,17 +25,26 @@ test("two-page PDF turns align to pairs and stop on the last spread", () => {
   assert.equal(pdfPosition(5, 5, true).end, undefined);
 });
 
-test("EPUB spreads exclude padding and keep the anchor's progress on a wider screen", () => {
-  const first = { ...location(0, 1, 4), end: location(0, 2, 4).start, atStart: true };
-  const page = epubPosition(first, sections, 0.13, { columns: 3, anchor: "saved" });
+test("a wider EPUB page keeps the saved passage's progress even on page one", () => {
+  const first = { ...location(0, 1, 3), atStart: true };
+  const page = epubPosition(first, sections, 0.13, {
+    anchor: "saved", counts: new Map([[2, 5], [3, 1]]),
+  });
   assert.equal(page.current, 1);
-  assert.equal(page.end, 2);
-  assert.equal(page.total, 3);
+  assert.equal(page.end, undefined);
+  assert.equal(page.total, 9);
   assert.equal(page.percentage, 0.13);
-  const last = { ...location(0, 3, 4), end: location(0, 4, 4).start };
-  assert.equal(epubPosition(last, sections, 0.2, { columns: 3 }).end, undefined);
-  const fixed = { ...location(0, 1, 1), end: location(2, 1, 1).start };
-  assert.equal(epubPosition(fixed, sections, 0.2, { fixed: true }).end, 2);
+});
+
+test("EPUB offsets use the whole linear spine and never reset while counts are pending", () => {
+  const second = location(2, 1, 3);
+  const counts = new Map([[0, 5], [3, 1]]);
+  const page = epubPosition(second, sections, null, { counts });
+  assert.deepEqual([page.current, page.total], [6, 9]);
+  const pending = epubPosition(second, sections, null, { counts: new Map() });
+  assert.equal(pending.current, null);
+  assert.equal(pending.total, null);
+  assert.equal(epubPosition(location(3, 1, 1), sections, null, { fixed: true }).current, 3);
 });
 function location(index, page, total) {
   return { start: { index, displayed: { page, total } } };

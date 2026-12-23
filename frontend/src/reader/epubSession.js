@@ -1,7 +1,8 @@
 import { chaptersFor, currentChapter } from "./chapters";
 import { resumeTarget } from "./epub";
 import { selectionFrom, styleContents } from "./epubAppearance";
-import { epubPosition } from "./pagination";
+import { epubPosition, sectionPageCount } from "./pagination";
+import { createPageIndex } from "./epubPageIndex";
 
 // Own all epub.js callbacks and measurements for exactly one open book.
 export function createEpubSession(book, viewer, initial, appearance, events) {
@@ -10,26 +11,27 @@ export function createEpubSession(book, viewer, initial, appearance, events) {
   const fixed = book.packaging.metadata.layout === "pre-paginated" || book.displayOptions?.fixedLayout === "true";
   const rendition = book.renderTo(viewer, {
     width: viewer.clientWidth, height: viewer.clientHeight,
-    spread: appearance.double ? "auto" : "none", minSpreadWidth: 1, flow: "paginated",
+    spread: "none", flow: "paginated",
   });
 
   let disposed = false;
   let location;
   let anchor = resumeTarget(book, initial?.location);
-  let reflowing = false;
+  let preserveAnchor = Boolean(anchor);
   let chapters = [];
   let indexed = false;
   let resizeFrame;
+  const pageIndex = fixed ? null : createPageIndex(linear, rendition, report);
 
   function report() {
     if (disposed || !location || !anchor) return;
     const fraction = indexed ? book.locations.percentageFromCfi(anchor) : null;
     const contents = rendition.getContents()[0];
-    // EPUB.js pads the last spread of an odd-length chapter with a blank column.
-    const columns = !fixed && appearance.double && contents
-      ? Math.ceil(contents.textWidth() / (viewer.clientWidth / 2))
-      : null;
-    const page = epubPosition(location, linear, fraction, { fixed, columns, anchor });
+    if (!contents || contents.sectionIndex !== location.start.index) return;
+    const counts = pageIndex?.forLayout(
+      appearance, location.start.index, sectionPageCount(location.start)
+    );
+    const page = epubPosition(location, linear, fraction, { fixed, anchor, counts });
     // A long book can take many seconds to index. Don't replace its saved
     // percentage with a provisional estimate just because it was reopened.
     if (!indexed && anchor === initial?.location && Number.isFinite(initial.percentage) && !page.atEnd) {
@@ -41,12 +43,10 @@ export function createEpubSession(book, viewer, initial, appearance, events) {
 
   function updateAppearance(next) {
     const reflow = !fixed && appearance.fontSize !== next.fontSize;
-    const layoutChanged = next.double !== appearance.double;
     appearance = next;
-    if (layoutChanged && location) resize();
+    if (reflow) preserveAnchor = true;
     rendition.getContents().forEach(contents => styleContents(contents, appearance, fixed));
     if (reflow && anchor) {
-      reflowing = true;
       rendition.display(anchor).catch(events.onError);
     }
   }
@@ -56,33 +56,31 @@ export function createEpubSession(book, viewer, initial, appearance, events) {
     resizeFrame = requestAnimationFrame(() => {
       const { clientWidth, clientHeight } = viewer;
       if (disposed || !location || !clientWidth || !clientHeight) return;
-      const spread = appearance.double ? "auto" : "none";
-      const layoutChanged = rendition.settings.spread !== spread;
-      const sizeChanged = clientWidth !== rendition.settings.width || clientHeight !== rendition.settings.height;
-      if (!layoutChanged && !sizeChanged) return;
-      reflowing = true;
-      if (layoutChanged) rendition.spread(spread, 1);
-      if (sizeChanged) rendition.resize(clientWidth, clientHeight, anchor);
-      else rendition.display(anchor).catch(events.onError);
+      if (clientWidth === rendition.settings.width && clientHeight === rendition.settings.height) return;
+      // The Full page toggle and a window resize both change the paper width.
+      // Resize the single column around the saved text location in either case.
+      preserveAnchor = true;
+      rendition.resize(clientWidth, clientHeight, anchor);
     });
   }
 
   const observer = new ResizeObserver(resize);
-  rendition.hooks.content.register(contents => styleContents(contents, appearance, fixed));
+  rendition.hooks.content.register(contents => {
+    styleContents(contents, appearance, fixed);
+    contents.on("linkClicked", () => { preserveAnchor = false; });
+  });
   rendition.on("selected", (_, contents) => {
     if (!disposed) events.onSelection(selectionFrom(contents));
   });
   rendition.on("displayerror", events.onError);
   rendition.on("relocated", next => {
     if (disposed || !next?.start?.cfi) return;
-    // Retain the exact reading anchor across reflow, even when a larger page
-    // now starts several paragraphs earlier. Navigation sets a new anchor.
+    // A reflow can emit several relocations. Keep the exact CFI until the reader navigates.
     const changedSection = location && location.start.index !== next.start.index;
     const changedPage = location && location.start.displayed.page !== next.start.displayed.page;
-    if (!anchor || changedSection || (changedPage && !reflowing)) {
+    if (!anchor || (!preserveAnchor && (changedSection || changedPage))) {
       anchor = next.start.cfi;
     }
-    reflowing = false;
     if (!location) observer.observe(viewer);
     location = next;
     events.onSelection(null);
@@ -100,7 +98,7 @@ export function createEpubSession(book, viewer, initial, appearance, events) {
   attached.then(() => {
     if (disposed) return;
     // Book metadata can override the initial setting when epub.js starts.
-    rendition.spread(appearance.double ? "auto" : "none", 1);
+    rendition.spread("none");
     rendition.display(anchor).catch(events.onError);
   });
   // Generate only after opening the spine. Image-only books keep the estimate.
@@ -112,7 +110,7 @@ export function createEpubSession(book, viewer, initial, appearance, events) {
 
   function navigate(action) {
     if (disposed || !location) return;
-    reflowing = false;
+    preserveAnchor = false;
     action().catch(events.onError);
   }
 
@@ -126,6 +124,7 @@ export function createEpubSession(book, viewer, initial, appearance, events) {
       disposed = true;
       cancelAnimationFrame(resizeFrame);
       observer.disconnect();
+      const measuring = pageIndex?.destroy();
       // epub.js 0.3 shares Section objects between the viewer and location
       // generator. Stop queued work, but let an in-flight load use its hooks
       // before book.destroy() clears them.
@@ -134,7 +133,7 @@ export function createEpubSession(book, viewer, initial, appearance, events) {
         rendition.q.clear();
         rendition.clear();
       }
-      Promise.all([attached, indexing]).then(() => book.destroy());
+      Promise.all([attached, indexing, measuring]).then(() => book.destroy());
     },
   };
 }

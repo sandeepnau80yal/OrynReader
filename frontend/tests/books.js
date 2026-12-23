@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 
 const JSZip = createRequire(import.meta.url)("jszip");
 
-export async function sampleEpub() {
+export async function sampleEpub({ interlude = false } = {}) {
   const zip = new JSZip();
   zip.file("mimetype", "application/epub+zip");
   zip.file("META-INF/container.xml", `<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -16,18 +16,21 @@ export async function sampleEpub() {
     <manifest>
       <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
       <item id="one" href="one.xhtml" media-type="application/xhtml+xml"/>
+      ${interlude ? '<item id="interlude" href="interlude.xhtml" media-type="application/xhtml+xml"/>' : ""}
       <item id="two" href="two.xhtml" media-type="application/xhtml+xml"/>
     </manifest>
-    <spine><itemref idref="one"/><itemref idref="two"/></spine></package>`);
+    <spine><itemref idref="one"/>${interlude ? '<itemref idref="interlude"/>' : ""}<itemref idref="two"/></spine></package>`);
   const xhtml = body => `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
     <head><title>The Northern Shore</title></head><body>${body}</body></html>`;
   zip.file("nav.xhtml", xhtml(`<nav epub:type="toc"><ol>
     <li><a href="one.xhtml">At sea</a></li>
+    ${interlude ? '<li><a href="interlude.xhtml">Interlude</a></li>' : ""}
     <li><a href="two.xhtml#land">Landfall</a></li>
   </ol></nav>`));
   const paragraphs = Array.from({ length: 55 }, (_, i) =>
     `<p>Day ${i + 1}. The light was fading as the boat crossed the bay. A faraway bell sounded through the mist and the captain looked out to sea.</p>`);
   zip.file("one.xhtml", xhtml(`<h1>At sea</h1>${paragraphs.join("")}`));
+  if (interlude) zip.file("interlude.xhtml", xhtml("<h1>Interlude</h1><p>A quiet night at anchor.</p>"));
   zip.file("two.xhtml", xhtml('<h1 id="land">Landfall</h1><p>We made it home.</p>'));
   return zip.generateAsync({ type: "nodebuffer" });
 }

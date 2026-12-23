@@ -50,6 +50,8 @@ test("PDF waits for resume, paints the right page, and saves before returning to
   const nav = page.locator(".navigation-controls");
   await expect(nav).toContainText("2 / 3");
   const canvas = page.locator("canvas");
+  await expect(page.locator(".pdf-sheet .page-number")).toHaveText("2");
+  await expect(page.locator(".pdf-sheet .page-number")).toBeInViewport({ ratio: 1 });
   const pixel = () => canvas.evaluate(c => [...c.getContext("2d").getImageData(c.width * 0.8, 5, 1, 1).data]);
   await expect.poll(pixel).toEqual([255, 255, 255, 255]);
   await page.getByRole("button", { name: "Zoom in PDF" }).click();
@@ -71,6 +73,8 @@ test("EPUB handles iframe keys, reflow, section boundaries and whole-book progre
   const next = nav.getByRole("button", { name: /Next/ });
   await expect(nav).toContainText(/1 \/ (?:[2-9]|[1-9]\d+)/);
   await expect(previous).toBeDisabled();
+  await expect(page.locator(".page-number")).toHaveText("1");
+  await expect(page.locator(".page-range")).toHaveCSS("clip-path", "inset(50%)");
   const frame = page.frameLocator("#viewer iframe");
   await frame.locator("body").press("ArrowRight");
   await expect(nav).toContainText(/2 \/ /);
@@ -78,6 +82,10 @@ test("EPUB handles iframe keys, reflow, section boundaries and whole-book progre
   await page.setViewportSize({ width: 390, height: 720 });
   await expect.poll(() => page.locator("#viewer .epub-container").evaluate(el => el.clientWidth)).toBeLessThanOrEqual(390);
   await expect(nav).toBeInViewport({ ratio: 1 });
+  const paper = await page.locator(".epub-paper").boundingBox();
+  const number = await page.locator(".page-number").boundingBox();
+  expect(number.y).toBeGreaterThan(paper.y + paper.height - 40);
+  await expect(page.locator(".page-number")).toHaveCSS("text-align", "right");
   await page.getByRole("button", { name: "Open table of contents" }).click();
   await page.getByRole("button", { name: "Landfall" }).click();
   await expect(frame.getByText("Landfall")).toBeVisible();
@@ -101,11 +109,11 @@ test("restores the same EPUB page and keeps it after a theme change", async ({ p
   await page.goto("/reader/one");
   const nav = page.locator(".page-position");
   await page.getByRole("button", { name: /Next/ }).click();
-  await expect(nav).toContainText("Section page 2 /");
+  await expect(nav).toContainText("2 /");
   await expect.poll(() => progress.one?.percentage).toBeGreaterThan(0);
   const saved = progress.one.location;
   await page.reload();
-  await expect(nav).toContainText("Section page 2 /");
+  await expect(nav).toContainText("2 /");
   await page.getByLabel("Page theme").selectOption("sepia");
   await expect(page.frameLocator("#viewer iframe").locator("body")).toHaveCSS("background-color", "rgb(244, 236, 216)");
   await page.getByRole("link", { name: "Library", exact: true }).click();
@@ -158,17 +166,17 @@ test("rapid turns save only the final visible EPUB position and restore it", asy
   const { progress, errors } = await setup(page);
   await page.goto("/reader/one");
   const nav = page.locator(".page-position");
-  await expect(nav).toContainText("Section page 1 /");
+  await expect(nav).toContainText("1 /");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
-  await expect(nav).toContainText("Section page 4 /");
+  await expect(nav).toContainText("4 /");
   await page.getByRole("link", { name: "Library", exact: true }).click();
   // Rapid reopen/close can interrupt background indexing of a later chapter.
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.getByRole("link", { name: "The Northern Shore" }).click();
     expect(progress.one.location).toMatch(/^epubcfi/);
-    await expect(nav).toContainText("Section page 4 /");
+    await expect(nav).toContainText("4 /");
     await page.getByRole("link", { name: "Library", exact: true }).click();
   }
   await expect(page.getByText("Color charts")).toBeVisible();
@@ -225,10 +233,12 @@ test("resizing and changing font size keep the same saved passage", async ({ pag
   await page.goto("/reader/one");
   const nav = page.locator(".page-position");
   await page.getByRole("button", { name: /Next/ }).click();
-  await expect(nav).toContainText("Section page 2 /");
+  await expect(nav).toContainText("2 /");
   await expect.poll(() => progress.one?.percentage).toBeGreaterThan(0);
   const saved = progress.one.location;
-  const pageCount = async () => Number((await nav.locator("span").first().innerText()).split("/")[1]);
+  const range = nav.locator(".page-range");
+  await expect(range).toHaveText(/^2 \/ \d+$/);
+  const pageCount = async () => Number((await range.textContent()).split("/")[1]);
   const desktopPages = await pageCount();
   const first = page.frameLocator("#viewer iframe").getByText(/^Day 6\./);
   await expect(first).toBeInViewport();
@@ -249,51 +259,180 @@ test("desktop PDF spreads pair pages, keep the resume page and handle an odd las
   await page.goto("/reader/two");
   const nav = page.locator(".page-position");
   await expect(nav).toContainText("2 / 3");
-  await page.getByRole("button", { name: "Switch to two pages" }).click();
+  await page.getByRole("button", { name: "Single page", exact: true }).click();
   await expect(nav).toContainText("1–2 / 3");
+  await expect(page.locator(".pdf-sheet .page-number")).toHaveText(["1", "2"]);
+  await expect(page.locator(".pdf-sheet .page-number").last()).toBeInViewport({ ratio: 1 });
   const pages = page.locator("canvas");
   await expect(pages).toHaveCount(2);
   const left = await pages.first().boundingBox();
   const right = await pages.last().boundingBox();
   expect(right.x).toBeGreaterThan(left.x + left.width);
   expect(right.y).toEqual(left.y);
-  await page.getByRole("button", { name: "Switch to single page" }).click();
+  await page.getByRole("button", { name: "Full page", exact: true }).click();
   await expect(nav).toContainText("2 / 3");
-  await page.getByRole("button", { name: "Switch to two pages" }).click();
+  await page.getByRole("button", { name: "Single page", exact: true }).click();
   await expect(pages).toHaveCount(2);
   await page.keyboard.press("ArrowRight");
   await expect(nav).toContainText("3 / 3");
   await expect(pages).toHaveCount(1);
+  await expect(page.locator(".pdf-sheet .page-number")).toHaveText("3");
+  await expect(page.locator(".layout-toggle")).toHaveText("Full page");
   await expect(page.getByRole("button", { name: /Next/ })).toBeDisabled();
   await page.keyboard.press("ArrowLeft");
   await expect(nav).toContainText("1–2 / 3");
+  await expect(page.locator(".pdf-sheet .page-number")).toHaveText(["1", "2"]);
   await page.reload();
   await expect(pages).toHaveCount(2);
   expect(errors).toEqual([]);
 });
 
-test("desktop EPUB spreads paginate by two and restore the same passage when collapsed", async ({ page }) => {
+test("Full page uses one landscape EPUB column and turns one page at a time", async ({ page }) => {
   const { errors } = await setup(page);
   await page.goto("/reader/one");
   const nav = page.locator(".page-position");
-  await page.getByRole("button", { name: "Switch to two pages" }).click();
-  await expect(nav).toContainText("Section pages 1–2 /");
+  const range = nav.locator(".page-range");
+  const column = page.frameLocator("#viewer iframe").locator("p").first();
+  const lineCount = () => column.evaluate(p => {
+    const text = p.ownerDocument.createRange();
+    text.selectNodeContents(p);
+    return text.getClientRects().length;
+  });
+  await expect(range).toHaveText(/^1 \/ \d+$/);
+  const singleTotal = Number((await range.textContent()).split("/")[1]);
+  await expect.poll(lineCount).toBeGreaterThan(1);
+  await page.getByRole("button", { name: "Single page", exact: true }).click();
+  await expect(page.locator(".layout-toggle")).toHaveText("Full page");
+  await expect.poll(lineCount).toBe(1);
+  await expect(page.locator("#viewer")).toHaveCSS("width", "1280px");
+  await expect(page.locator(".page-folios .page-number")).toHaveText(["1"]);
+  await expect.poll(async () => Number((await range.textContent()).split("/")[1])).toBeLessThan(singleTotal);
   await page.keyboard.press("ArrowRight");
-  await expect(nav).toContainText("Section pages 3–4 /");
-  await page.getByRole("button", { name: "Switch to single page" }).click();
-  await expect(nav).toContainText(/Section page [2-9] \//);
-  await page.getByRole("button", { name: "Switch to two pages" }).click();
-  await expect(nav).toContainText("Section pages 3–4 /");
+  await expect(range).toHaveText(/^2 \/ \d+$/);
+  const total = Number((await range.textContent()).split("/")[1]);
+  await page.getByRole("button", { name: "Full page", exact: true }).click();
+  await expect(nav).toContainText(/^[2-9] \//);
+  await expect(range).toHaveText(new RegExp(` / ${singleTotal}$`));
+  await page.getByRole("button", { name: "Single page", exact: true }).click();
+  await expect(range).toHaveText(`2 / ${total}`);
   await page.setViewportSize({ width: 800, height: 740 });
   await expect(page.locator(".layout-toggle")).toHaveCount(0);
-  await expect(nav).toContainText("Section page ");
+  await expect(page.locator(".page-folios .page-number")).toHaveCount(1);
+  await expect(page.locator("#viewer .epub-container")).toHaveCSS("width", "800px");
   await page.setViewportSize({ width: 1280, height: 720 });
-  await expect(nav).toContainText("Section pages 3–4 /");
+  await expect(page.locator(".layout-toggle")).toHaveText("Full page");
+  await expect(range).toHaveText(`2 / ${total}`);
   await page.getByRole("button", { name: "Open table of contents" }).click();
   await page.getByRole("button", { name: "Landfall" }).click();
-  await expect(nav).toContainText("Section page 1 / 1");
+  await expect(nav).toContainText(`${total} / ${total}`);
+  await expect(page.locator(".page-folios .page-number")).toHaveText(String(total));
   await expect(nav).toContainText("100% read");
   await expect(page.getByRole("button", { name: /Next/ })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("EPUB numbering continues at a chapter boundary, on resume, and after reflow", async ({ page }) => {
+  const { progress, errors } = await setup(page);
+  await page.goto("/reader/one");
+  const range = page.locator(".page-range");
+  const number = page.locator(".page-number");
+  const next = page.getByRole("button", { name: /Next/ });
+  await expect(range).toHaveText(/^1 \/ \d+$/);
+  const total = Number((await range.textContent()).split("/")[1]);
+  expect(total).toBeGreaterThan(3);
+  for (let n = 2; n <= total; n++) {
+    await next.click();
+    await expect(number).toHaveText(String(n));
+    await expect(range).toHaveText(`${n} / ${total}`);
+  }
+  await expect(next).toBeDisabled();
+  await expect.poll(() => progress.one?.percentage).toBe(1);
+  const saved = progress.one.location;
+  await page.reload();
+  await expect(range).toHaveText(`${total} / ${total}`);
+  // A single step can still fit the same number of lines.
+  const increase = page.getByRole("button", { name: "Increase font size" });
+  await increase.click();
+  await increase.click();
+  await expect(page.locator(".control-value")).toHaveText("120%");
+  await expect.poll(async () => Number(await number.textContent())).toBeGreaterThan(total);
+  const singleTotal = Number(await number.textContent());
+  await expect(page.frameLocator("#viewer iframe").getByText("Landfall")).toBeVisible();
+  await page.getByRole("button", { name: "Single page", exact: true }).click();
+  await expect.poll(async () => Number(await number.textContent())).toBeLessThan(singleTotal);
+  await expect(range).toHaveText(/^(\d+) \/ \1$/);
+  await page.getByRole("button", { name: "Full page", exact: true }).click();
+  await expect(range).toHaveText(`${singleTotal} / ${singleTotal}`);
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page.getByText("Color charts")).toBeVisible();
+  expect(progress.one.location).toBe(saved);
+  expect(errors).toEqual([]);
+});
+
+test("legacy double preference opens Full page with continuous numbering across three chapters", async ({ page }) => {
+  const { errors } = await setup(page);
+  const book = await sampleEpub({ interlude: true });
+  await page.route("**/file.epub?*", route => route.fulfill({ body: book, contentType: "application/epub+zip" }));
+  await page.addInitScript(() => {
+    // Chapter iframes share storage with the app. Seed the old preference only once.
+    if (window === window.top && !localStorage.getItem("oryn-page-layout")) {
+      localStorage.setItem("oryn-page-layout", "double");
+    }
+  });
+  await page.goto("/reader/one");
+  const range = page.locator(".page-range");
+  await expect(range).toHaveText(/^1 \/ \d+$/);
+  await expect(page.locator(".layout-toggle")).toHaveText("Full page");
+  expect(await page.evaluate(() => localStorage.getItem("oryn-page-layout"))).toBe("full");
+  const total = Number((await range.textContent()).split("/")[1]);
+  await page.getByRole("button", { name: "Open table of contents" }).click();
+  await page.getByRole("button", { name: "Interlude" }).click();
+  await expect(page.frameLocator("#viewer iframe").getByText("Interlude")).toBeInViewport();
+  await expect(page.locator(".page-number")).toHaveText([String(total - 1)]);
+  await page.getByRole("button", { name: /Next/ }).click();
+  await expect(page.locator(".page-number")).toHaveText([String(total)]);
+  await page.getByRole("button", { name: /Previous/ }).click();
+  await expect(range).toHaveText(`${total - 1} / ${total}`);
+  await page.getByRole("button", { name: /Previous/ }).click();
+  await expect(page.locator(".page-number").last()).toHaveText(String(total - 2));
+  expect(errors).toEqual([]);
+});
+
+test("a saved passage survives Full page, reload, and return to Single page", async ({ page }) => {
+  const { progress, errors } = await setup(page);
+  await page.goto("/reader/one");
+  const number = page.locator(".page-number");
+  for (const n of [2, 3, 4]) {
+    await page.getByRole("button", { name: /Next/ }).click();
+    await expect(number).toHaveText(String(n));
+  }
+  const passage = await page.locator("#viewer iframe").evaluate(frame => {
+    const left = frame.getBoundingClientRect().left;
+    const viewport = frame.closest("#viewer").getBoundingClientRect();
+    const first = [...frame.contentDocument.querySelectorAll("p")].find(p => {
+      const x = left + p.getBoundingClientRect().left;
+      return x >= viewport.left && x < viewport.right;
+    });
+    return first.textContent;
+  });
+  const visiblePassage = page.frameLocator("#viewer iframe").getByText(passage, { exact: true });
+  await expect(visiblePassage).toBeInViewport();
+  await expect.poll(() => progress.one?.percentage).toBeGreaterThan(0);
+  const saved = progress.one.location;
+  await page.getByRole("button", { name: "Single page", exact: true }).click();
+  await expect(number).toHaveText(/^[1-3]$/);
+  const fullPage = await number.textContent();
+  await expect(visiblePassage).toBeInViewport();
+  await page.reload();
+  await expect(page.locator(".layout-toggle")).toHaveText("Full page");
+  await expect(number).toHaveText(fullPage);
+  await expect(visiblePassage).toBeInViewport();
+  await page.getByRole("button", { name: "Full page", exact: true }).click();
+  await expect(number).toHaveText("4");
+  await expect(visiblePassage).toBeInViewport();
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page.getByText("Color charts")).toBeVisible();
+  expect(progress.one.location).toBe(saved);
   expect(errors).toEqual([]);
 });
 
@@ -301,13 +440,16 @@ test.describe("touch tablet", () => {
   test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } });
   test("hides the control and ignores the desktop preference in both readers", async ({ page }) => {
     await setup(page);
-    await page.addInitScript(() => localStorage.setItem("oryn-page-layout", "double"));
+    await page.addInitScript(() => {
+      if (window === window.top) localStorage.setItem("oryn-page-layout", "full");
+    });
     await page.goto("/reader/two");
     await expect(page.locator("canvas")).toHaveCount(1);
     await expect(page.locator(".layout-toggle")).toHaveCount(0);
     await page.goto("/reader/one");
-    await expect(page.locator(".page-position")).toContainText("Section page 1 /");
+    await expect(page.locator(".page-position")).toContainText("1 /");
     await expect(page.locator(".layout-toggle")).toHaveCount(0);
+    await expect(page.locator("#viewer")).toHaveCSS("width", "854px");
   });
 });
 

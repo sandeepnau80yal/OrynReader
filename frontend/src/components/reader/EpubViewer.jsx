@@ -16,7 +16,7 @@ export default function EpubViewer({ fileUrl, initialProgress, onRelocated, onRe
   const [open, setOpen] = useState(false);
 
   const { container, session, metadata, chapters, page, active, selection, clearSelection, error } =
-    useEpubReader(fileUrl, initialProgress, onRelocated, theme, fontSize, layout.double);
+    useEpubReader(fileUrl, initialProgress, onRelocated, theme, fontSize);
   const { onPrev, onNext, rendition, fixed } = session ?? {};
   usePageKeys({ page, onPrev, onNext, rendition, disabled: open || Boolean(error), onEscape: clearSelection });
 
@@ -32,7 +32,12 @@ export default function EpubViewer({ fileUrl, initialProgress, onRelocated, onRe
       controls={controls} layout={layout} loading={!page} error={error} onRetry={onRetry}
       page={page} onPrev={onPrev} onNext={onNext}
     >
-      <div ref={container} id="viewer" data-theme={theme} data-spread={layout.double} />
+      <div className="epub-paper" data-theme={theme} data-layout={layout.full ? "full" : "single"}>
+        <div ref={container} id="viewer" />
+        <div className="page-folios" aria-hidden="true">
+          {page?.current != null && !error && <span className="page-number">{page.current}</span>}
+        </div>
+      </div>
       {open && (
         <ContentsDialog
           metadata={metadata} chapters={chapters} active={active}

@@ -7,13 +7,13 @@ export default function ReaderFrame({ controls, layout, loading, error, onRetry,
         {controls}
         {layout.available && (
           <button className="layout-toggle" onClick={layout.toggle} disabled={loading || Boolean(error)}
-            aria-label={layout.double ? "Switch to single page" : "Switch to two pages"}>
+            title="Change page layout" data-layout={layout.full ? "full" : "single"}>
             <svg width="20" height="18" viewBox="0 0 20 18" fill="none" stroke="currentColor" aria-hidden="true">
-              {layout.double ? <rect x="4" y="1" width="12" height="16" rx="1.5" /> : (
-                <><rect x="1" y="2" width="8" height="14" rx="1" /><rect x="11" y="2" width="8" height="14" rx="1" /></>
-              )}
+              {layout.full
+                ? <rect x="1" y="3" width="18" height="12" rx="1.5" />
+                : <rect x="4" y="1" width="12" height="16" rx="1.5" />}
             </svg>
-            {layout.double ? "Single page" : "Two pages"}
+            {layout.full ? "Full page" : "Single page"}
           </button>
         )}
       </div>

@@ -2,59 +2,35 @@ import { useEffect, useState, useCallback } from "react";
 import { AuthContext } from "./auth";
 import { verifyGoogleToken } from "../api/auth";
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem("token"));
-  const [scriptLoaded, setScriptLoaded] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState(null);
 
-  const handleCredentialResponse = useCallback(async (response) => {
+  const signIn = useCallback(async ({ credential }) => {
+    setSigningIn(true);
+    setError(null);
     try {
-      const { user: apiUser, token: apiToken } = await verifyGoogleToken(response.credential);
-      setUser(apiUser);
-      setError(null);
-      setToken(apiToken);
-      localStorage.setItem("token", apiToken);
+      const session = await verifyGoogleToken(credential);
+      if (!session?.token) throw new Error("Sign-in failed. Please try again.");
+      localStorage.setItem("token", session.token);
+      setUser(session.user);
+      setToken(session.token);
     } catch (err) {
-      setError(err.message || "Sign-in failed. Please try again.");
+      setError(err instanceof TypeError
+        ? "Could not reach Oryn. Check your connection and try again."
+        : err.message || "Sign-in failed. Please try again.");
+    } finally {
+      setSigningIn(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (token) return;
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.onerror = () => setError("Google sign-in could not load. Check your connection and reload.");
-    script.onload = () => {
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: handleCredentialResponse,
-      });
-      setScriptLoaded(true);
-    };
-    document.body.appendChild(script);
-    return () => document.body.removeChild(script);
-  }, [handleCredentialResponse, token]);
-
-  // Call this with a ref to a div, e.g. renderSignInButton(buttonRef.current)
-  const renderSignInButton = useCallback(
-    (el) => {
-      if (scriptLoaded && el) {
-        window.google.accounts.id.renderButton(el, { theme: "outline", size: "large" });
-      }
-    },
-    [scriptLoaded]
-  );
 
   const logout = useCallback(() => {
     setUser(null);
     setToken(null);
     localStorage.removeItem("token");
-    setScriptLoaded(false);
-    window.google?.accounts.id.disableAutoSelect();
+    window.google?.accounts?.id?.disableAutoSelect?.();
   }, []);
 
   useEffect(() => {
@@ -67,7 +43,7 @@ export function AuthProvider({ children }) {
   }, [logout]);
 
   return (
-    <AuthContext.Provider value={{ user, token, scriptLoaded, renderSignInButton, logout, error }}>
+    <AuthContext.Provider value={{ user, token, signIn, signingIn, logout, error }}>
       {children}
     </AuthContext.Provider>
   );

@@ -6,7 +6,7 @@ import ReaderFrame from "./ReaderFrame";
 export default function PdfViewer({ fileUrl, initialProgress, onRelocated, onRetry, layout }) {
   const { pdfInverted, setPdfInverted } = useTheme();
   const { container, page, error, zoom, setZoom, onPrev, onNext } =
-    usePdfReader(fileUrl, initialProgress?.location, onRelocated, layout.double);
+    usePdfReader(fileUrl, initialProgress?.location, onRelocated, layout.full);
   usePageKeys({ page, onPrev, onNext, disabled: Boolean(error) });
 
   const controls = (

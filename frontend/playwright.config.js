@@ -9,6 +9,6 @@ export default defineConfig({
   webServer: {
     command: "node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 42839 --strictPort",
     url: baseURL,
-    env: { VITE_API_URL: "/api" },
+    env: { VITE_API_URL: "/api", VITE_GOOGLE_CLIENT_ID: "local-browser-tests" },
   },
 });

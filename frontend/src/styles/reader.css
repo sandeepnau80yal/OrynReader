@@ -56,24 +56,34 @@
   background: var(--bg-alt);
 }
 
-#viewer {
+.epub-paper {
   margin-inline: auto;
   height: 100%;
   max-width: 854px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+#viewer {
+  min-width: 0;
   overflow: hidden;
 }
 
-#viewer[data-theme="dark"] { background: #181614; }
-#viewer[data-theme="sepia"] { background: #f4ecd8; }
-#viewer[data-theme="light"] { background: #fffefa; }
-#viewer[data-spread="true"] { max-width: 1440px; position: relative; }
-#viewer[data-spread="true"]::after {
-  content: "";
-  position: absolute;
-  inset: 1rem 50%;
-  width: 1px;
-  background: rgb(128 128 128 / 25%);
-  pointer-events: none;
+.epub-paper[data-theme="dark"] { background: #181614; color: #f3ece0; }
+.epub-paper[data-theme="sepia"] { background: #f4ecd8; color: #3d3429; }
+.epub-paper[data-theme="light"] { background: #fffefa; color: #221d15; }
+.epub-paper[data-layout="full"] { max-width: none; }
+
+.page-folios {
+  height: clamp(1.25rem, 4dvh, 2rem);
+}
+.page-number {
+  display: block;
+  text-align: right;
+  padding-right: clamp(1rem, 2.5vw, 2rem);
+  font: 0.94rem/1.25 Georgia, serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: color-mix(in srgb, currentColor 75%, transparent);
 }
 
 .reader-overlay {
@@ -128,16 +138,33 @@
   display: grid;
   align-content: center;
 }
-.page-percentage { font-size: 0.75rem; color: var(--text-muted); }
+.page-range {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.page-percentage { font-size: 0.82rem; color: var(--text-muted); }
 
 .pdf-canvas-wrap {
   height: 100%;
-  padding: clamp(0.5rem, 2vw, 1rem);
+  --sheet-gap: clamp(0.5rem, 2vw, 1rem);
+  padding: var(--sheet-gap) var(--sheet-gap) 0;
   overflow: auto;
   scrollbar-gutter: stable both-edges;
 }
-.pdf-sheet { display: flex; align-items: flex-start; margin-inline: auto; width: max-content; }
-.pdf-sheet canvas { display: block; box-shadow: var(--shadow-soft); }
+.pdf-sheet { display: flex; align-items: flex-start; margin: 0 auto var(--sheet-gap); width: max-content; }
+.pdf-sheet > div { background: #fff; color: #171717; box-shadow: var(--shadow-soft); }
+.pdf-sheet canvas { display: block; }
+.pdf-sheet .page-number {
+  position: sticky;
+  bottom: 0;
+  background: inherit;
+  padding-block: 0.35rem 0.65rem;
+}
+.pdf-inverted .pdf-sheet > div { background: #000; color: #eee; }
 .pdf-inverted canvas { filter: invert(1) hue-rotate(180deg); }
 
 .sidebar {
